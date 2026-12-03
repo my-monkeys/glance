@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +13,7 @@ import '../widgets/common.dart';
 import '../widgets/motion.dart';
 import '../widgets/site_avatar.dart';
 import '../widgets/pulse_dot.dart';
+import '../widgets/refresh_ticker.dart';
 import '../widgets/workspace_switcher.dart';
 
 class DirectScreen extends ConsumerStatefulWidget {
@@ -25,21 +24,21 @@ class DirectScreen extends ConsumerStatefulWidget {
 }
 
 class _DirectScreenState extends ConsumerState<DirectScreen> {
-  Timer? _timer;
+  late final RefreshTicker _ticker;
 
   @override
   void initState() {
     super.initState();
     final secs = ref.read(settingsProvider).refreshSeconds;
     // Le live est indépendant de la période → on invalide juste cette famille.
-    _timer = Timer.periodic(Duration(seconds: secs), (_) {
+    _ticker = RefreshTicker(Duration(seconds: secs), () {
       if (mounted) ref.invalidate(siteLiveProvider);
     });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _ticker.dispose();
     super.dispose();
   }
 

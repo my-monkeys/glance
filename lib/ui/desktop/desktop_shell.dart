@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -15,6 +13,7 @@ import '../../state/desktop_nav.dart';
 import '../../state/home_data.dart';
 import '../../state/period_state.dart';
 import '../../state/providers.dart';
+import '../../state/refresh.dart';
 import '../../state/settings.dart';
 import '../../state/workspaces.dart';
 import '../../theme/palette.dart';
@@ -33,6 +32,7 @@ import '../widgets/pulse_dot.dart';
 import '../widgets/site_avatar.dart';
 import '../widgets/sparkline.dart';
 import '../widgets/period_controls.dart';
+import '../widgets/refresh_ticker.dart';
 import '../widgets/site_search_field.dart';
 import '../widgets/workspace_switcher.dart';
 
@@ -646,29 +646,20 @@ class _Overview extends ConsumerStatefulWidget {
 }
 
 class _OverviewState extends ConsumerState<_Overview> {
-  Timer? _timer;
+  late final RefreshTicker _ticker;
 
   @override
   void initState() {
     super.initState();
     final secs = ref.read(settingsProvider).refreshSeconds;
-    _timer = Timer.periodic(Duration(seconds: secs), (_) {
-      if (!mounted) return;
-      // Rafraîchit en place la seule fenêtre courante (autres périodes en
-      // cache), limité au groupe affiché.
-      final w = ref.read(windowProvider);
-      if (w == null) return;
-      for (final s in ref.read(visibleSitesProvider).value ?? const <Site>[]) {
-        ref.invalidate(siteStatsProvider((s, w)));
-        ref.invalidate(siteCompareVisitorsProvider((s, w)));
-      }
-      ref.invalidate(siteLiveProvider);
+    _ticker = RefreshTicker(Duration(seconds: secs), () {
+      if (mounted) refreshVisibleStats(ref);
     });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _ticker.dispose();
     super.dispose();
   }
 

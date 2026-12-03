@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +13,7 @@ import '../../state/metrics_sources.dart';
 import '../../state/metric_sections.dart';
 import '../../state/period_state.dart';
 import '../../state/providers.dart';
+import '../../state/refresh.dart';
 import '../../state/settings.dart';
 import '../../theme/motion.dart';
 import '../../theme/palette.dart';
@@ -30,6 +29,7 @@ import '../widgets/glance_chart.dart';
 import '../widgets/motion.dart';
 import '../widgets/pulse_dot.dart';
 import '../widgets/period_controls.dart';
+import '../widgets/refresh_ticker.dart';
 import 'metric_sections.dart';
 
 class DetailScreen extends ConsumerStatefulWidget {
@@ -48,7 +48,7 @@ enum _DetailTab { overview, events, indicators }
 
 class _DetailScreenState extends ConsumerState<DetailScreen> {
   _DetailTab _tab = _DetailTab.overview;
-  Timer? _timer;
+  late final RefreshTicker _ticker;
 
   // Cache anti-flash : garde les dernières stats affichées pendant un
   // rechargement en fond de la même fenêtre.
@@ -64,9 +64,8 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     // Avant le premier build : les requêtes qu'il lance passent déjà devant.
     _focus = ref.read(fetchFocusProvider)..site = widget.site;
     final secs = ref.read(settingsProvider).refreshSeconds;
-    _timer = Timer.periodic(Duration(seconds: secs), (_) {
-      if (!mounted) return;
-      _refreshVisible();
+    _ticker = RefreshTicker(Duration(seconds: secs), () {
+      if (mounted) _refreshVisible();
     });
     // Rafraîchit en fond à l'ouverture si des données sont déjà en cache
     // (réouverture d'un site récent) : on affiche le cache tout de suite et on
@@ -84,7 +83,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   /// relancerait toutes les dimensions et toutes les périodes visitées depuis
   /// l'ouverture de l'app.
   void _refreshVisible() {
-    final w = ref.read(windowProvider);
+    final w = refreshedWindow(ref);
     if (w == null) return;
     ref.invalidate(siteStatsProvider((widget.site, w)));
     ref.invalidate(siteCompareVisitorsProvider((widget.site, w)));
@@ -107,7 +106,7 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _ticker.dispose();
     // Entre deux sites, le nouveau écran s'ouvre avant que l'ancien parte.
     if (_focus.site == widget.site) _focus.site = null;
     super.dispose();
