@@ -168,6 +168,16 @@ de se rafraîchir **sans aucune erreur**.
 `windowProvider` rend `null` tant que « Tout » attend sa date de première donnée :
 l'appelant montre son squelette sans rien déclencher.
 
+⚠️ **`windowProvider` ne lit l'heure qu'à son calcul**, et ne se recalcule que
+quand la période change. Les minuteries et le « tirer pour rafraîchir » passent
+donc par `refreshedWindow` / `refreshVisibleStats` (`state/refresh.dart`), qui
+l'invalident avant de le relire : une fenêtre identique ne notifie personne.
+Vécu : app restée ouverte, « Aujourd'hui » rechargeait la fenêtre de la veille
+(et le delta contre la veille d'avant) jusqu'à ce qu'on change de période. Les
+minuteries d'écran sont des `RefreshTicker` (`ui/widgets/refresh_ticker.dart`),
+qui rafraîchissent aussi au retour au premier plan : une `Timer.periodic` ne
+tourne pas en arrière-plan.
+
 ### La barre de contrôles
 
 `PeriodControls` (`ui/widgets/period_controls.dart`), sous le titre de chaque

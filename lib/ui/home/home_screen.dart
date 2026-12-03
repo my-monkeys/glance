@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -15,6 +13,7 @@ import '../../state/home_data.dart';
 import '../../state/internal_traffic.dart';
 import '../../state/period_state.dart';
 import '../../state/providers.dart';
+import '../../state/refresh.dart';
 import '../../state/settings.dart';
 import '../../state/workspaces.dart';
 import '../../theme/palette.dart';
@@ -33,6 +32,7 @@ import '../widgets/motion.dart';
 import '../widgets/pulse_dot.dart';
 import '../widgets/sparkline.dart';
 import '../widgets/period_controls.dart';
+import '../widgets/refresh_ticker.dart';
 import '../widgets/site_search_field.dart';
 import '../widgets/workspace_switcher.dart';
 
@@ -45,7 +45,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  Timer? _timer;
+  late final RefreshTicker _ticker;
   final _search = TextEditingController();
   String _query = '';
 
@@ -53,24 +53,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     final secs = ref.read(settingsProvider).refreshSeconds;
-    _timer = Timer.periodic(Duration(seconds: secs), (_) {
-      if (!mounted) return;
-      // Rafraîchit en place la SEULE fenêtre courante (les autres périodes
-      // restent en cache) → valeurs mises à jour sans squelette. Limité au
-      // groupe affiché : inutile de solliciter les sites qu'on ne regarde pas.
-      final w = ref.read(windowProvider);
-      if (w == null) return;
-      for (final s in ref.read(visibleSitesProvider).value ?? const <Site>[]) {
-        ref.invalidate(siteStatsProvider((s, w)));
-        ref.invalidate(siteCompareVisitorsProvider((s, w)));
-      }
-      ref.invalidate(siteLiveProvider);
+    _ticker = RefreshTicker(Duration(seconds: secs), () {
+      if (mounted) refreshVisibleStats(ref);
     });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _ticker.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -120,14 +110,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           color: p.accent,
           backgroundColor: p.surface,
           onRefresh: () async {
-            // Ne réactualise que la fenêtre courante (cache des autres périodes
-            // préservé) ; les valeurs se mettent à jour en place.
-            for (final s in sites) {
-              if (window == null) continue;
-              ref.invalidate(siteStatsProvider((s, window)));
-              ref.invalidate(siteCompareVisitorsProvider((s, window)));
-            }
-            ref.invalidate(siteLiveProvider);
+            refreshVisibleStats(ref);
             // Tirer pour rafraîchir fait aussi apparaître un site créé depuis le
             // lancement (pas la minuterie : une liste par compte à chaque tick).
             ref.invalidate(sitesProvider);
